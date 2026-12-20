@@ -231,7 +231,7 @@ def upload_image(image_data):
     except Exception as ex: print("Image upload error:", ex)
     return None
 
-def post_draft(title, content, mid=None, category_key="us_other"):
+def post_draft(title, content, mid=None, category_key="us_other", company="", job_location="", salary_range=""):
     CATEGORY_MAP = {
         "us_it": int(os.getenv("CAT_US_IT", CATEGORY_ID)),
         "us_healthcare": int(os.getenv("CAT_US_HEALTHCARE", CATEGORY_ID)),
@@ -245,6 +245,11 @@ def post_draft(title, content, mid=None, category_key="us_other"):
     data = {"title": title, "content": content, "status": "draft"}
     if cat_id: data["categories"] = [cat_id]
     if mid: data["featured_media"] = mid
+            data["meta"] = {
+        "company_name": company,
+        "job_location": job_location,
+        "salary_range": salary_range
+    }
     
     r = requests.post(WP_URL, auth=WP_AUTH, json=data, timeout=60)
     r.raise_for_status()
@@ -292,7 +297,19 @@ def main():
             # Pollinations rate limit ke liye delay
             time.sleep(10)
 
-            link = post_draft(title, content, mid=mid, category_key=cat_key)
+            # Salary string banayein
+            salary_str = " ".join(data.get("salary_details", []))
+
+            link = post_draft(
+                title,
+                content,
+                mid=mid,
+                category_key=cat_key,
+                company=company,
+                job_location=data.get("location", ""),
+                salary_range=salary_str
+            )
+            
             print("Draft created:", link)
             seen.add(job_url)
             save_seen(seen)
