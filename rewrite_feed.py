@@ -31,7 +31,7 @@ ADZUNA_WHERE = os.environ.get("ADZUNA_WHERE", "us")
 
 # --- GEMINI SETUP ---
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-1.5-flash")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 if not GEMINI_KEY:
     raise Exception("GEMINI_API_KEY missing!")
