@@ -245,12 +245,13 @@ def post_draft(title, content, mid=None, category_key="us_other", company="", jo
     data = {"title": title, "content": content, "status": "draft"}
     if cat_id: data["categories"] = [cat_id]
     if mid: data["featured_media"] = mid
-            data["meta"] = {
+
+    data["meta"] = {
         "company_name": company,
         "job_location": job_location,
         "salary_range": salary_range
     }
-    
+
     r = requests.post(WP_URL, auth=WP_AUTH, json=data, timeout=60)
     r.raise_for_status()
     return r.json()["link"]
