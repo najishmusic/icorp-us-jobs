@@ -100,6 +100,47 @@ def fetch_us_jobs():
             print(f"Board {board} fetch error:", e)
     return all_jobs
 
+def fetch_jobicy_jobs():
+    url = "https://jobicy.com/api/jobs"
+    params = {"count": 50, "geo": "usa"}
+    try:
+        r = requests.get(url, params=params, timeout=30)
+        r.raise_for_status()
+        data = r.json()
+        jobs = data.get("jobs", [])
+        all_jobs = []
+        for job in jobs:
+            all_jobs.append({
+                "title": job.get("jobTitle", ""),
+                "url": job.get("url", ""),
+                "description": job.get("jobDescription", "") or job.get("jobExcerpt", ""),
+                "location": job.get("jobGeo", "USA"),
+                "company": job.get("companyName", "Unknown"),
+            })
+        return all_jobs
+    except Exception as e:
+        print("Jobicy fetch error:", e)
+        return []
+
+def fetch_remoteok_jobs():
+    try:
+        r = requests.get("https://remoteok.com/api", timeout=30)
+        r.raise_for_status()
+        jobs = r.json()
+        all_jobs = []
+        for job in jobs[1:]:
+            all_jobs.append({
+                "title": job.get("position", ""),
+                "url": job.get("url", ""),
+                "description": job.get("description", ""),
+                "location": job.get("location", "Remote"),
+                "company": job.get("company", "Unknown"),
+            })
+        return all_jobs
+    except Exception as e:
+        print("RemoteOK fetch error:", e)
+        return []
+
 def parse_json(out):
     if not out or not isinstance(out, str):
         return None
