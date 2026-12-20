@@ -23,6 +23,30 @@ WP_URL = "https://icorpture.com/wp-json/wp/v2/posts"
 WP_MEDIA = "https://icorpture.com/wp-json/wp/v2/media"
 WP_AUTH = (os.environ["WP_USER"], os.environ["WP_APP_PASSWORD"])
 
+import openroles
+
+def fetch_us_jobs():
+    boards = [
+        "greenhouse:figma",
+        "lever:zoox",
+        "ashby:linear",
+    ]
+    all_jobs = []
+    for board in boards:
+        try:
+            jobs = openroles.fetch(board, limit=10)
+            for job in jobs:
+                all_jobs.append({
+                    "title": job.title,
+                    "url": job.url,
+                    "description": job.description or "",
+                    "location": job.location or "",
+                    "company": job.board,
+                })
+        except Exception as e:
+            print(f"Board {board} fetch error:", e)
+    return all_jobs
+    
 # --- GEMINI SETUP ---
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
