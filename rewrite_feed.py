@@ -26,7 +26,7 @@ WP_AUTH = (os.environ["WP_USER"], os.environ["WP_APP_PASSWORD"])
 # --- ADZUNA API SETUP ---
 ADZUNA_APP_ID = os.environ.get("ADZUNA_APP_ID", "")
 ADZUNA_APP_KEY = os.environ.get("ADZUNA_APP_KEY", "")
-ADZUNA_WHAT = os.environ.get("ADZUNA_WHAT", "software engineer")
+ADZUNA_WHAT = os.environ.get("ADZUNA_WHAT", "software engineer, nurse, customer service, data analyst")
 ADZUNA_WHERE = os.environ.get("ADZUNA_WHERE", "us")
 
 # --- GEMINI SETUP ---
