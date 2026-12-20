@@ -1,0 +1,29 @@
+name: US Jobs Feed
+
+on:
+  schedule:
+    - cron: '30 0 * * *'   # 6:00 AM IST
+    - cron: '30 6 * * *'   # 12:00 PM IST
+    - cron: '0 12 * * *'   # 5:30 PM IST
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - run: python rewrite_feed.py
+        env:
+          WP_USER: ${{ secrets.WP_USER }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-1.5-flash
+          CATEGORY_ID: ${{ secrets.CATEGORY_ID }}
+          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+          ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+          ADZUNA_WHAT: ${{ secrets.ADZUNA_WHAT }}
+          ADZUNA_WHERE: us
