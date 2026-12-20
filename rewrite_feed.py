@@ -206,8 +206,14 @@ def main():
         if not job_url or job_url in seen: continue
         
         try:
-            data = extract_json(f"Title: {title}\nCompany: {job.get('company',{}).get('display_name')}\nDescription: {desc}")
-            if not data or not data.get("summary"):
+            data = extract_json(f"Title: {title}\nCompany: {company}\nDescription: {desc}")
+            
+            # Agar data dict nahi hai toh skip karein
+            if not isinstance(data, dict):
+                print("Skipped: AI returned non-dict:", type(data))
+                continue
+
+            if not data.get("summary"):
                 print("Skipped invalid/commission job:", title)
                 seen.add(job_url)
                 continue
