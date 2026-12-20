@@ -216,7 +216,6 @@ def generate_text_image(title, location="", company=""):
         print("Image gen error:", ex)
         return None
 
-
 # ---------------- WordPress Upload ----------------
 
 def upload_image(image_data):
@@ -286,9 +285,13 @@ def main():
         cat_key = data.get("category", "us_other")
         
         try:
-            mid = None
-            # Simple Image generate aur upload (Optional, agar aap chahein toh generate_text_image add kar sakte hain)
+            # Image Generate aur Upload
+            img_bytes = generate_text_image(title, data.get("location", ""), company)
+            mid = upload_image(img_bytes) if img_bytes else None
             
+            # Pollinations rate limit ke liye delay
+            time.sleep(10)
+
             link = post_draft(title, content, mid=mid, category_key=cat_key)
             print("Draft created:", link)
             seen.add(job_url)
