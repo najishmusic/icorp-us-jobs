@@ -162,58 +162,89 @@ def render(d, job_url):
 def generate_text_image(title, location="", company=""):
     try:
         WIDTH, HEIGHT = 1344, 756
-        prompt = "A clean professional background for US corporate job posting, abstract blue and white gradient, no text"
+        
+        # Pollinations AI se professional US corporate background (with flag hint)
+        prompt = "American flag and corporate building background, professional, clean, modern gradient blue and red, no text, high quality 4k"
         bg_url = f"https://image.pollinations.ai/prompt/{urllib.parse.quote(prompt)}?width={WIDTH}&height={HEIGHT}&nologo=true"
         
         response = requests.get(bg_url, timeout=30)
-        if response.status_code != 200: return None
+        if response.status_code != 200:
+            print("Background image fetch failed")
+            return None
             
         bg_img = Image.open(io.BytesIO(response.content)).convert("RGBA")
-        bg_img = bg_img.resize((WIDTH, HEIGHT)).filter(ImageFilter.GaussianBlur(radius=2))
-        overlay = Image.new('RGBA', bg_img.size, (0, 0, 0, 160))
+        bg_img = bg_img.resize((WIDTH, HEIGHT)).filter(ImageFilter.GaussianBlur(radius=1)) 
+        
+        # Dark overlay for readability
+        overlay = Image.new('RGBA', bg_img.size, (0, 0, 20, 150)) 
         bg_img = Image.alpha_composite(bg_img, overlay)
         draw = ImageDraw.Draw(bg_img)
         
         try:
             font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-            title_font = ImageFont.truetype(font_path, 65)
+            title_font = ImageFont.truetype(font_path, 75) 
             info_font = ImageFont.truetype(font_path, 45)
+            tag_font = ImageFont.truetype(font_path, 35)
         except:
             title_font = ImageFont.load_default()
             info_font = ImageFont.load_default()
+            tag_font = ImageFont.load_default()
 
-        def draw_centered(text, y, font, color="white"):
+        def draw_centered_text(text, y, font, color="white", shadow=True):
             if not text: return
             bbox = draw.textbbox((0, 0), text, font=font)
-            x = (WIDTH - (bbox[2] - bbox[0])) / 2
-            draw.text((x+4, y+4), text, font=font, fill="black")
+            w = bbox[2] - bbox[0]
+            x = (WIDTH - w) / 2
+            if shadow:
+                draw.text((x+3, y+3), text, font=font, fill=(0, 0, 0, 200))
             draw.text((x, y), text, font=font, fill=color)
 
-        # Title wrapping
+        # 1. Top tag: "US PRIVATE JOB" badge
+        draw_centered_text("US PRIVATE JOB", 60, tag_font, color="#FF5733")
+
+        # 2. Title wrapping (smart)
         words = title.upper().split()
         lines, cur = [], ""
         for w in words:
-            if draw.textbbox((0, 0), cur + " " + w, font=title_font)[2] < (WIDTH - 100):
+            # Check width
+            bbox = draw.textbbox((0, 0), cur + " " + w, font=title_font)
+            if (bbox[2] - bbox[0]) < (WIDTH - 100):
                 cur += " " + w if cur else w
             else:
                 lines.append(cur)
                 cur = w
         if cur: lines.append(cur)
 
-        y_offset = 200 if len(lines) == 2 else (150 if len(lines) >= 3 else 250)
+        # Position calculation
+        y_title = 180 if len(lines) >= 3 else 220
         for i, line in enumerate(lines):
-            draw_centered(line.strip(), y_offset + i*85, title_font, "#FFD700")
+            draw_centered_text(line.strip(), y_title + i*90, title_font, color="#FFD700")
+            
+        y_end = y_title + len(lines)*90 + 40
 
-        end_y = y_offset + len(lines)*85
-        if company: draw_centered(f"Company: {company}", end_y + 40, info_font, "white")
-        if location: draw_centered(f"Location: {location}", end_y + 110, info_font, "#4FC3F7")
+        # 3. Company & Location in stylized boxes
+        if company:
+            draw_centered_text(f"Company: {company}", y_end, info_font, color="#FFFFFF")
+            y_end += 70
+            
+        if location:
+            draw_centered_text(f"Location: {location}", y_end, info_font, color="#4FC3F7")
+
+        # 4. Bottom "Apply Now" Button style
+        btn_text = "APPLY NOW"
+        bbox = draw.textbbox((0, 0), btn_text, font=info_font)
+        bw, bh = bbox[2] - bbox[0] + 80, bbox[3] - bbox[1] + 40
+        bx = (WIDTH - bw) / 2
+        by = HEIGHT - 140
+        draw.rectangle([bx, by, bx+bw, by+bh], fill="#E8590C", outline="white", width=3)
+        draw_centered_text(btn_text, by + 15, info_font, color="white")
 
         output = io.BytesIO()
         bg_img.convert("RGB").save(output, format="JPEG", quality=95)
         output.seek(0)
         return output.getvalue()
     except Exception as ex:
-        print("Image gen error:", ex)
+        print("Text Image generation error:", ex)
         return None
 
 # ---------------- WordPress Upload ----------------
