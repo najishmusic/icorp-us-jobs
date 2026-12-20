@@ -36,13 +36,27 @@ def fetch_us_jobs():
         try:
             jobs = openroles.fetch(board, limit=10)
             for job in jobs:
-                all_jobs.append({
-                    "title": job.title,
-                    "url": job.url,
-                    "description": job.description or "",
-                    "location": job.location or "",
-                    "company": job.board,
-                })
+                # Safe check: agar job dictionary hai tabhi process karein
+                if isinstance(job, dict):
+                    all_jobs.append({
+                        "title": job.get("title", ""),
+                        "url": job.get("url", ""),
+                        "description": job.get("description", "") or "",
+                        "location": job.get("location", "") or "",
+                        "company": job.get("company", board),
+                    })
+                else:
+                    # Agar object hai (jaise dataclass), toh attributes se nikalein
+                    try:
+                        all_jobs.append({
+                            "title": getattr(job, "title", ""),
+                            "url": getattr(job, "url", ""),
+                            "description": getattr(job, "description", "") or "",
+                            "location": getattr(job, "location", "") or "",
+                            "company": getattr(job, "board", board),
+                        })
+                    except Exception:
+                        print("Skipping unknown job format:", type(job))
         except Exception as e:
             print(f"Board {board} fetch error:", e)
     return all_jobs
