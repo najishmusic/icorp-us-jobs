@@ -93,26 +93,6 @@ def save_seen(seen):
     with open(SEEN_FILE, "w", encoding="utf-8") as f:
         json.dump(sorted(seen), f, ensure_ascii=False, indent=0)
 
-def fetch_adzuna_jobs():
-    if not ADZUNA_APP_ID or not ADZUNA_APP_KEY:
-        print("Adzuna API keys missing!")
-        return []
-    url = f"https://api.adzuna.com/v1/api/jobs/{ADZUNA_WHERE}/search/1"
-    params = {
-        "app_id": ADZUNA_APP_ID,
-        "app_key": ADZUNA_APP_KEY,
-        "what": ADZUNA_WHAT,
-        "results_per_page": 20,
-        "sort_by": "date"
-    }
-    try:
-        r = requests.get(url, params=params, timeout=30)
-        r.raise_for_status()
-        return r.json().get("results", [])
-    except Exception as ex:
-        print("Adzuna fetch error:", ex)
-        return []
-
 def parse_json(out):
     out = out.strip()
     out = re.sub(r"^```(?:json)?|```$", "", out, flags=re.M).strip()
@@ -200,12 +180,12 @@ def generate_simple_image(title):
 def main():
     seen = load_seen()
     done = 0
-    jobs = fetch_adzuna_jobs()
+    jobs = fetch_us_jobs()
     
     for job in jobs:
         if done >= MAX_PER_RUN: break
         
-        job_url = job.get("redirect_url")
+        job_url = job.get("url")
         title = job.get("title", "US Job")
         desc = job.get("description", "")
         
