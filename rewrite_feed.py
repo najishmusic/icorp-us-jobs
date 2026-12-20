@@ -291,7 +291,7 @@ def post_draft(title, content, mid=None, category_key="us_other", company="", jo
 def main():
     seen = load_seen()
     done = 0
-    jobs = fetch_us_jobs()
+    jobs = fetch_jobicy_jobs() + fetch_remoteok_jobs()
     print(f"Fetched {len(jobs)} jobs from boards.")
     
     for job in jobs:
