@@ -7,6 +7,7 @@ import requests
 import trafilatura
 from bs4 import BeautifulSoup
 import openai
+import openroles
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 SEEN_FILE = os.path.join(BASE, "seen.json")
@@ -23,44 +24,6 @@ WP_URL = "https://icorpture.com/wp-json/wp/v2/posts"
 WP_MEDIA = "https://icorpture.com/wp-json/wp/v2/media"
 WP_AUTH = (os.environ["WP_USER"], os.environ["WP_APP_PASSWORD"])
 
-import openroles
-
-def fetch_us_jobs():
-    boards = [
-        "greenhouse:figma",
-        "lever:zoox",
-        "ashby:linear",
-    ]
-    all_jobs = []
-    for board in boards:
-        try:
-            jobs = openroles.fetch(board, limit=10)
-            for job in jobs:
-                # Safe check: agar job dictionary hai tabhi process karein
-                if isinstance(job, dict):
-                    all_jobs.append({
-                        "title": job.get("title", ""),
-                        "url": job.get("url", ""),
-                        "description": job.get("description", "") or "",
-                        "location": job.get("location", "") or "",
-                        "company": job.get("company", board),
-                    })
-                else:
-                    # Agar object hai (jaise dataclass), toh attributes se nikalein
-                    try:
-                        all_jobs.append({
-                            "title": getattr(job, "title", ""),
-                            "url": getattr(job, "url", ""),
-                            "description": getattr(job, "description", "") or "",
-                            "location": getattr(job, "location", "") or "",
-                            "company": getattr(job, "board", board),
-                        })
-                    except Exception:
-                        print("Skipping unknown job format:", type(job))
-        except Exception as e:
-            print(f"Board {board} fetch error:", e)
-    return all_jobs
-    
 # --- GEMINI SETUP ---
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
@@ -79,9 +42,6 @@ Return ONLY a JSON object with these keys:
  "summary": "3-4 simple English sentences summarizing the job role",
  "salary_details": ["Salary: $XX,XXX - $XX,XXX per year", "Job Type: Full-time/Part-time"],
  "eligibility": ["Degree/Experience required", "Skills required"],
- "Qualification": ["Degree/Experience required", "Skills required", "basic"],
- "Benefits": ["Paid time off/Paid training", "Skills required"],
- "Responsibilities": ["Paid time off/Paid training", "Skills required"],
  "application_process": ["How to apply", "Required documents"],
  "important_dates": ["Posted Date: ...", "Application Deadline if any"],
  "location": "City, State or Remote",
@@ -99,18 +59,56 @@ Source:
 def load_seen():
     if os.path.exists(SEEN_FILE):
         try:
-            with open(SEEN_FILE, encoding="utf-8") as f: return set(json.load(f))
-        except: return set()
+            with open(SEEN_FILE, encoding="utf-8") as f: 
+                return set(json.load(f))
+        except: 
+            return set()
     return set()
 
 def save_seen(seen):
     with open(SEEN_FILE, "w", encoding="utf-8") as f:
         json.dump(sorted(seen), f, ensure_ascii=False, indent=0)
 
+def fetch_us_jobs():
+    boards = [
+        "greenhouse:figma",
+        "lever:zoox",
+        "ashby:linear",
+    ]
+    all_jobs = []
+    for board in boards:
+        try:
+            jobs = openroles.fetch(board, limit=10)
+            for job in jobs:
+                if isinstance(job, dict):
+                    all_jobs.append({
+                        "title": job.get("title", ""),
+                        "url": job.get("url", ""),
+                        "description": job.get("description", "") or "",
+                        "location": job.get("location", "") or "",
+                        "company": job.get("company", board.split(":")[-1].title()),
+                    })
+                elif hasattr(job, "title"):
+                    all_jobs.append({
+                        "title": getattr(job, "title", ""),
+                        "url": getattr(job, "url", ""),
+                        "description": getattr(job, "description", "") or "",
+                        "location": getattr(job, "location", "") or "",
+                        "company": getattr(job, "board", board.split(":")[-1].title()),
+                    })
+        except Exception as e:
+            print(f"Board {board} fetch error:", e)
+    return all_jobs
+
 def parse_json(out):
+    if not out or not isinstance(out, str):
+        return None
     out = out.strip()
     out = re.sub(r"^```(?:json)?|```$", "", out, flags=re.M).strip()
-    return json.loads(out)
+    try:
+        return json.loads(out)
+    except Exception:
+        return None
 
 def extract_json(text):
     msg = [{"role": "user", "content": PROMPT + text[:8000]}]
@@ -123,13 +121,16 @@ def extract_json(text):
 
 # ---------------- HTML Design ----------------
 def e(x): return H.escape(str(x or ""))
+
 def bar(text, color):
     return f'<div style="background:{color};color:#fff;text-align:center;font-weight:700;padding:9px 8px;font-size:18px;">{e(text)}</div>'
+
 def ul(items):
     items = [i for i in (items or []) if str(i).strip()]
     if not items: return ""
     lis = "".join(f'<li style="margin:6px 0">{e(i)}</li>' for i in items)
     return f'<ul style="margin:0;padding:10px 12px 10px 30px;font-size:15px;line-height:1.5;">{lis}</ul>'
+
 def box(title, color, items):
     content = ul(items)
     if not content: return ""
@@ -138,6 +139,7 @@ def box(title, color, items):
 def render(d, job_url):
     P, DARK = "#1EA0C3", "#40464D"
     out = ['<div style="font-size:17px;line-height:1.6;font-family:sans-serif;max-width:100%;">']
+    
     if d.get("summary"):
         out.append(f'<div style="border:1px solid #ccc;margin-bottom:14px;border-radius:4px;overflow:hidden;">{bar("Job Overview", P)}<p style="padding:10px 14px;margin:0;font-size:16px;">{e(d.get("summary"))}</p></div>')
     
@@ -160,14 +162,17 @@ def render(d, job_url):
 def upload_image(image_data):
     try:
         if not isinstance(image_data, bytes): return None
-        m = requests.post(WP_MEDIA, auth=WP_AUTH, headers={"Content-Disposition": 'attachment; filename="usjob.jpg"', "Content-Type": "image/jpeg"}, data=image_data, timeout=30)
+        m = requests.post(
+            WP_MEDIA, auth=WP_AUTH, 
+            headers={"Content-Disposition": 'attachment; filename="usjob.jpg"', "Content-Type": "image/jpeg"}, 
+            data=image_data, timeout=30
+        )
         if m.ok: return m.json()["id"]
         else: print("WP Media upload failed:", m.text)
     except Exception as ex: print("Image upload error:", ex)
     return None
 
 def post_draft(title, content, mid=None, category_key="us_other"):
-    # Category mapping (aapko apni website ke IDs yahan daalne honge)
     CATEGORY_MAP = {
         "us_it": int(os.getenv("CAT_US_IT", CATEGORY_ID)),
         "us_healthcare": int(os.getenv("CAT_US_HEALTHCARE", CATEGORY_ID)),
@@ -186,30 +191,27 @@ def post_draft(title, content, mid=None, category_key="us_other"):
     r.raise_for_status()
     return r.json()["link"]
 
-def generate_simple_image(title):
-    # Simple placeholder image logic (if needed)
-    return None
-
 # ---------------- Main ----------------
 def main():
     seen = load_seen()
     done = 0
     jobs = fetch_us_jobs()
+    print(f"Fetched {len(jobs)} jobs from boards.")
     
-        for job in jobs:
+    for job in jobs:
         if done >= MAX_PER_RUN: break
         
-        job_url = job.get("url")  # redirect_url se badla tha
+        if not isinstance(job, dict): continue
+        
+        job_url = job.get("url", "")
         title = job.get("title", "US Job")
         desc = job.get("description", "")
-        company = job.get("company", "")  # <-- YEH LINE ADD KAREIN
-
+        company = job.get("company", "Unknown Company")
+        
         if not job_url or job_url in seen: continue
         
         try:
-            data = extract_json(
-                f"Title: {title}\nCompany: {company}\nDescription: {desc}"
-            )
+            data = extract_json(f"Title: {title}\nCompany: {company}\nDescription: {desc}")
             
             if not isinstance(data, dict) or not data.get("summary"):
                 print("Skipped invalid/commission job:", title)
@@ -224,7 +226,10 @@ def main():
         cat_key = data.get("category", "us_other")
         
         try:
-            link = post_draft(title, content, mid=None, category_key=cat_key)
+            mid = None
+            # Simple Image generate aur upload (Optional, agar aap chahein toh generate_text_image add kar sakte hain)
+            
+            link = post_draft(title, content, mid=mid, category_key=cat_key)
             print("Draft created:", link)
             seen.add(job_url)
             save_seen(seen)
