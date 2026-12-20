@@ -23,12 +23,6 @@ WP_URL = "https://icorpture.com/wp-json/wp/v2/posts"
 WP_MEDIA = "https://icorpture.com/wp-json/wp/v2/media"
 WP_AUTH = (os.environ["WP_USER"], os.environ["WP_APP_PASSWORD"])
 
-# --- ADZUNA API SETUP ---
-ADZUNA_APP_ID = os.environ.get("ADZUNA_APP_ID", "")
-ADZUNA_APP_KEY = os.environ.get("ADZUNA_APP_KEY", "")
-ADZUNA_WHAT = os.environ.get("ADZUNA_WHAT", "software engineer, nurse, customer service, data analyst")
-ADZUNA_WHERE = os.environ.get("ADZUNA_WHERE", "us")
-
 # --- GEMINI SETUP ---
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
