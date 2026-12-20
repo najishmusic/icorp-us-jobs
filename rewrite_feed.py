@@ -196,27 +196,26 @@ def main():
     done = 0
     jobs = fetch_us_jobs()
     
-    for job in jobs:
+        for job in jobs:
         if done >= MAX_PER_RUN: break
         
-        job_url = job.get("url")
+        job_url = job.get("url")  # redirect_url se badla tha
         title = job.get("title", "US Job")
         desc = job.get("description", "")
-        
+        company = job.get("company", "")  # <-- YEH LINE ADD KAREIN
+
         if not job_url or job_url in seen: continue
         
         try:
-            data = extract_json(f"Title: {title}\nCompany: {company}\nDescription: {desc}")
+            data = extract_json(
+                f"Title: {title}\nCompany: {company}\nDescription: {desc}"
+            )
             
-            # Agar data dict nahi hai toh skip karein
-            if not isinstance(data, dict):
-                print("Skipped: AI returned non-dict:", type(data))
-                continue
-
-            if not data.get("summary"):
+            if not isinstance(data, dict) or not data.get("summary"):
                 print("Skipped invalid/commission job:", title)
                 seen.add(job_url)
                 continue
+                
         except Exception as ex:
             print("JSON error:", ex)
             continue
