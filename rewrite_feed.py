@@ -158,7 +158,67 @@ def render(d, job_url):
     out.append('</div>')
     return "".join(out)
 
+# ---------------- WordPress Image Generator ----------------
+def generate_text_image(title, location="", company=""):
+    try:
+        WIDTH, HEIGHT = 1344, 756
+        prompt = "A clean professional background for US corporate job posting, abstract blue and white gradient, no text"
+        bg_url = f"https://image.pollinations.ai/prompt/{urllib.parse.quote(prompt)}?width={WIDTH}&height={HEIGHT}&nologo=true"
+        
+        response = requests.get(bg_url, timeout=30)
+        if response.status_code != 200: return None
+            
+        bg_img = Image.open(io.BytesIO(response.content)).convert("RGBA")
+        bg_img = bg_img.resize((WIDTH, HEIGHT)).filter(ImageFilter.GaussianBlur(radius=2))
+        overlay = Image.new('RGBA', bg_img.size, (0, 0, 0, 160))
+        bg_img = Image.alpha_composite(bg_img, overlay)
+        draw = ImageDraw.Draw(bg_img)
+        
+        try:
+            font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+            title_font = ImageFont.truetype(font_path, 65)
+            info_font = ImageFont.truetype(font_path, 45)
+        except:
+            title_font = ImageFont.load_default()
+            info_font = ImageFont.load_default()
+
+        def draw_centered(text, y, font, color="white"):
+            if not text: return
+            bbox = draw.textbbox((0, 0), text, font=font)
+            x = (WIDTH - (bbox[2] - bbox[0])) / 2
+            draw.text((x+4, y+4), text, font=font, fill="black")
+            draw.text((x, y), text, font=font, fill=color)
+
+        # Title wrapping
+        words = title.upper().split()
+        lines, cur = [], ""
+        for w in words:
+            if draw.textbbox((0, 0), cur + " " + w, font=title_font)[2] < (WIDTH - 100):
+                cur += " " + w if cur else w
+            else:
+                lines.append(cur)
+                cur = w
+        if cur: lines.append(cur)
+
+        y_offset = 200 if len(lines) == 2 else (150 if len(lines) >= 3 else 250)
+        for i, line in enumerate(lines):
+            draw_centered(line.strip(), y_offset + i*85, title_font, "#FFD700")
+
+        end_y = y_offset + len(lines)*85
+        if company: draw_centered(f"Company: {company}", end_y + 40, info_font, "white")
+        if location: draw_centered(f"Location: {location}", end_y + 110, info_font, "#4FC3F7")
+
+        output = io.BytesIO()
+        bg_img.convert("RGB").save(output, format="JPEG", quality=95)
+        output.seek(0)
+        return output.getvalue()
+    except Exception as ex:
+        print("Image gen error:", ex)
+        return None
+
+
 # ---------------- WordPress Upload ----------------
+
 def upload_image(image_data):
     try:
         if not isinstance(image_data, bytes): return None
