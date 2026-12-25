@@ -40,6 +40,8 @@ PROMPT = """You extract private job details from the US job description.
 Return ONLY a JSON object with these keys:
 {
  "summary": "3-4 simple English sentences summarizing the job role",
+ "meta_description": "150-160 character summary in simple English for Google search snippet (include job title, company, location)",
+ "meta_keywords": ["keyword1", "keyword2", "keyword3", "keyword4", "keyword5"],
  "salary_details": ["Salary: $XX,XXX - $XX,XXX per year", "Job Type: Full-time/Part-time"],
  "eligibility": ["Degree/Experience required", "Skills required"],
  "application_process": ["How to apply", "Required documents"],
@@ -50,6 +52,8 @@ Return ONLY a JSON object with these keys:
 Rules:
 - Never invent facts, dates, or numbers. Use exact data from source.
 - Filter out "100% commission" or "1099 independent contractor" jobs (return empty summary for them).
+- For "meta_description", keep it 150-160 characters and do not mention any other website name.
+- For "meta_keywords", generate 5-8 relevant search keywords.
 - Keep it concise and professional.
 
 Source:
@@ -204,7 +208,6 @@ def generate_text_image(title, location="", company=""):
     try:
         WIDTH, HEIGHT = 1344, 756
         
-        # Pollinations AI se professional US corporate background (with flag hint)
         prompt = "American flag and corporate building background, professional, clean, modern gradient blue and red, no text, high quality 4k"
         bg_url = f"https://image.pollinations.ai/prompt/{urllib.parse.quote(prompt)}?width={WIDTH}&height={HEIGHT}&nologo=true"
         
@@ -216,7 +219,6 @@ def generate_text_image(title, location="", company=""):
         bg_img = Image.open(io.BytesIO(response.content)).convert("RGBA")
         bg_img = bg_img.resize((WIDTH, HEIGHT)).filter(ImageFilter.GaussianBlur(radius=1)) 
         
-        # Dark overlay for readability
         overlay = Image.new('RGBA', bg_img.size, (0, 0, 20, 150)) 
         bg_img = Image.alpha_composite(bg_img, overlay)
         draw = ImageDraw.Draw(bg_img)
@@ -240,14 +242,11 @@ def generate_text_image(title, location="", company=""):
                 draw.text((x+3, y+3), text, font=font, fill=(0, 0, 0, 200))
             draw.text((x, y), text, font=font, fill=color)
 
-        # 1. Top tag: "US PRIVATE JOB" badge
         draw_centered_text("US PRIVATE JOB", 60, tag_font, color="#FF5733")
 
-        # 2. Title wrapping (smart)
         words = title.upper().split()
         lines, cur = [], ""
         for w in words:
-            # Check width
             bbox = draw.textbbox((0, 0), cur + " " + w, font=title_font)
             if (bbox[2] - bbox[0]) < (WIDTH - 100):
                 cur += " " + w if cur else w
@@ -256,14 +255,12 @@ def generate_text_image(title, location="", company=""):
                 cur = w
         if cur: lines.append(cur)
 
-        # Position calculation
         y_title = 180 if len(lines) >= 3 else 220
         for i, line in enumerate(lines):
             draw_centered_text(line.strip(), y_title + i*90, title_font, color="#FFD700")
             
         y_end = y_title + len(lines)*90 + 40
 
-        # 3. Company & Location in stylized boxes
         if company:
             draw_centered_text(f"Company: {company}", y_end, info_font, color="#FFFFFF")
             y_end += 70
@@ -271,7 +268,6 @@ def generate_text_image(title, location="", company=""):
         if location:
             draw_centered_text(f"Location: {location}", y_end, info_font, color="#4FC3F7")
 
-        # 4. Bottom "Apply Now" Button style
         btn_text = "APPLY NOW"
         bbox = draw.textbbox((0, 0), btn_text, font=info_font)
         bw, bh = bbox[2] - bbox[0] + 80, bbox[3] - bbox[1] + 40
@@ -289,7 +285,6 @@ def generate_text_image(title, location="", company=""):
         return None
 
 # ---------------- WordPress Upload ----------------
-
 def upload_image(image_data):
     try:
         if not isinstance(image_data, bytes): return None
@@ -303,7 +298,7 @@ def upload_image(image_data):
     except Exception as ex: print("Image upload error:", ex)
     return None
 
-def post_draft(title, content, mid=None, category_key="us_other", company="", job_location="", salary_range=""):
+def post_draft(title, content, mid=None, category_key="us_other", company="", job_location="", salary_range="", meta_desc="", meta_keywords=""):
     CATEGORY_MAP = {
         "us_it": int(os.getenv("CAT_US_IT", CATEGORY_ID)),
         "us_healthcare": int(os.getenv("CAT_US_HEALTHCARE", CATEGORY_ID)),
@@ -321,7 +316,9 @@ def post_draft(title, content, mid=None, category_key="us_other", company="", jo
     data["meta"] = {
         "company_name": company,
         "job_location": job_location,
-        "salary_range": salary_range
+        "salary_range": salary_range,
+        "meta_description": meta_desc,
+        "meta_keywords": meta_keywords
     }
 
     r = requests.post(WP_URL, auth=WP_AUTH, json=data, timeout=60)
@@ -373,6 +370,12 @@ def main():
             # Salary string banayein
             salary_str = " ".join(data.get("salary_details", []))
 
+            # Meta fields nikaalein
+            meta_desc = data.get("meta_description", "")
+            meta_kw = data.get("meta_keywords", [])
+            if isinstance(meta_kw, list):
+                meta_kw = ", ".join(meta_kw)
+
             link = post_draft(
                 title,
                 content,
@@ -380,7 +383,9 @@ def main():
                 category_key=cat_key,
                 company=company,
                 job_location=data.get("location", ""),
-                salary_range=salary_str
+                salary_range=salary_str,
+                meta_desc=meta_desc,
+                meta_keywords=meta_kw
             )
             
             print("Draft created:", link)
