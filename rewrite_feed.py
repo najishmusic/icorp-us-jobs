@@ -145,24 +145,58 @@ def fetch_remoteok_jobs():
         print("RemoteOK fetch error:", e)
         return []
 
-def parse_json(out):
-    if not out or not isinstance(out, str):
-        return None
-    out = out.strip()
-    out = re.sub(r"^```(?:json)?|```$", "", out, flags=re.M).strip()
-    try:
-        return json.loads(out)
-    except Exception:
-        return None
+import asyncio
+from mcp import Client
 
-def extract_json(text):
-    msg = [{"role": "user", "content": PROMPT + text[:8000]}]
+from mcp.client.streamable_http import streamablehttp_client
+from mcp import ClientSession
+
+async def _fetch_dice_async(keyword="software engineer", results=50):
+    async with streamablehttp_client("https://mcp.dice.com/mcp") as (read, write, _):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            result = await session.call_tool(
+                "search_jobs",
+                arguments={
+                    "keyword": keyword,
+                    "workplace_types": ["Remote"],
+                    "posted_date": "SEVEN",
+                    "jobs_per_page": results
+                }
+            )
+            return result
+
+def fetch_dice_jobs(keyword="software engineer"):
     try:
-        r = gemini_client.chat.completions.create(model=GEMINI_MODEL, messages=msg)
-        return parse_json(r.choices[0].message.content)
+        result = asyncio.run(_fetch_dice_async(keyword))
+        
+        # MCP response se JSON nikaalein
+        jobs_data = []
+        if hasattr(result, "structuredContent") and result.structuredContent:
+            jobs_data = result.structuredContent.get("jobs", result.structuredContent)
+        elif hasattr(result, "content") and result.content:
+            for item in result.content:
+                if hasattr(item, "text"):
+                    try:
+                        parsed = json.loads(item.text)
+                        jobs_data = parsed.get("jobs", parsed) if isinstance(parsed, dict) else parsed
+                    except:
+                        pass
+        
+        all_jobs = []
+        for job in jobs_data if isinstance(jobs_data, list) else []:
+            all_jobs.append({
+                "title": job.get("title", ""),
+                "url": job.get("detailsPageUrl", ""),
+                "description": job.get("description", "") or job.get("summary", ""),
+                "location": job.get("jobLocation", "Remote"),
+                "company": job.get("companyName", "Unknown"),
+            })
+        print(f"Dice fetched {len(all_jobs)} jobs")
+        return all_jobs
     except Exception as e:
-        print("Gemini API Error:", e)
-        return None
+        print("Dice fetch error:", e)
+        return []
 
 # ---------------- HTML Design ----------------
 def e(x): return H.escape(str(x or ""))
