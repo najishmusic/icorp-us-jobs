@@ -118,7 +118,7 @@ def fetch_remoteok_jobs():
         return []
 
 async def _fetch_dice_async(keyword="software engineer", results=50):
-    async with streamablehttp_client("https://mcp.dice.com/mcp") as (read, write, _):
+    async with streamable_http_client("https://mcp.dice.com/mcp") as (read, write, _):
         async with ClientSession(read, write) as session:
             await session.initialize()
             result = await session.call_tool(
