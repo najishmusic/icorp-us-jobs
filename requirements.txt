@@ -6,3 +6,4 @@ openai
 Pillow
 jobdrop
 openroles
+mcp
