@@ -8,6 +8,9 @@ import trafilatura
 from bs4 import BeautifulSoup
 import openai
 import openroles
+import asyncio
+from mcp import ClientSession
+from mcp.client.streamable_http import streamablehttp_client
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 SEEN_FILE = os.path.join(BASE, "seen.json")
@@ -73,37 +76,6 @@ def save_seen(seen):
     with open(SEEN_FILE, "w", encoding="utf-8") as f:
         json.dump(sorted(seen), f, ensure_ascii=False, indent=0)
 
-def fetch_us_jobs():
-    boards = [
-        "greenhouse:figma",
-        "lever:zoox",
-        "ashby:linear",
-    ]
-    all_jobs = []
-    for board in boards:
-        try:
-            jobs = openroles.fetch(board, limit=10)
-            for job in jobs:
-                if isinstance(job, dict):
-                    all_jobs.append({
-                        "title": job.get("title", ""),
-                        "url": job.get("url", ""),
-                        "description": job.get("description", "") or "",
-                        "location": job.get("location", "") or "",
-                        "company": job.get("company", board.split(":")[-1].title()),
-                    })
-                elif hasattr(job, "title"):
-                    all_jobs.append({
-                        "title": getattr(job, "title", ""),
-                        "url": getattr(job, "url", ""),
-                        "description": getattr(job, "description", "") or "",
-                        "location": getattr(job, "location", "") or "",
-                        "company": getattr(job, "board", board.split(":")[-1].title()),
-                    })
-        except Exception as e:
-            print(f"Board {board} fetch error:", e)
-    return all_jobs
-
 def fetch_jobicy_jobs():
     url = "https://jobicy.com/api/jobs"
     params = {"count": 50, "geo": "usa"}
@@ -145,12 +117,6 @@ def fetch_remoteok_jobs():
         print("RemoteOK fetch error:", e)
         return []
 
-import asyncio
-from mcp import Client
-
-from mcp.client.streamable_http import streamablehttp_client
-from mcp import ClientSession
-
 async def _fetch_dice_async(keyword="software engineer", results=50):
     async with streamablehttp_client("https://mcp.dice.com/mcp") as (read, write, _):
         async with ClientSession(read, write) as session:
@@ -170,7 +136,6 @@ def fetch_dice_jobs(keyword="software engineer"):
     try:
         result = asyncio.run(_fetch_dice_async(keyword))
         
-        # MCP response se JSON nikaalein
         jobs_data = []
         if hasattr(result, "structuredContent") and result.structuredContent:
             jobs_data = result.structuredContent.get("jobs", result.structuredContent)
@@ -197,6 +162,52 @@ def fetch_dice_jobs(keyword="software engineer"):
     except Exception as e:
         print("Dice fetch error:", e)
         return []
+
+def fetch_us_jobs():
+    boards = ["greenhouse:figma", "lever:zoox", "ashby:linear"]
+    all_jobs = []
+    for board in boards:
+        try:
+            jobs = openroles.fetch(board, limit=10)
+            for job in jobs:
+                if isinstance(job, dict):
+                    all_jobs.append({
+                        "title": job.get("title", ""),
+                        "url": job.get("url", ""),
+                        "description": job.get("description", "") or "",
+                        "location": job.get("location", "") or "",
+                        "company": job.get("company", board.split(":")[-1].title()),
+                    })
+                elif hasattr(job, "title"):
+                    all_jobs.append({
+                        "title": getattr(job, "title", ""),
+                        "url": getattr(job, "url", ""),
+                        "description": getattr(job, "description", "") or "",
+                        "location": getattr(job, "location", "") or "",
+                        "company": getattr(job, "board", board.split(":")[-1].title()),
+                    })
+        except Exception as e:
+            print(f"Board {board} fetch error:", e)
+    return all_jobs
+
+def parse_json(out):
+    if not out or not isinstance(out, str):
+        return None
+    out = out.strip()
+    out = re.sub(r"^```(?:json)?|```$", "", out, flags=re.M).strip()
+    try:
+        return json.loads(out)
+    except Exception:
+        return None
+
+def extract_json(text):
+    msg = [{"role": "user", "content": PROMPT + text[:8000]}]
+    try:
+        r = gemini_client.chat.completions.create(model=GEMINI_MODEL, messages=msg)
+        return parse_json(r.choices[0].message.content)
+    except Exception as e:
+        print("Gemini API Error:", e)
+        return None
 
 # ---------------- HTML Design ----------------
 def e(x): return H.escape(str(x or ""))
@@ -363,7 +374,9 @@ def post_draft(title, content, mid=None, category_key="us_other", company="", jo
 def main():
     seen = load_seen()
     done = 0
-    jobs = fetch_jobicy_jobs() + fetch_remoteok_jobs()
+    
+    # Jobicy + RemoteOK + Dice (aur chahein toh fetch_us_jobs bhi add karein)
+    jobs = fetch_jobicy_jobs() + fetch_remoteok_jobs() + fetch_dice_jobs()
     print(f"Fetched {len(jobs)} jobs from boards.")
     
     for job in jobs:
@@ -394,17 +407,12 @@ def main():
         cat_key = data.get("category", "us_other")
         
         try:
-            # Image Generate aur Upload
             img_bytes = generate_text_image(title, data.get("location", ""), company)
             mid = upload_image(img_bytes) if img_bytes else None
             
-            # Pollinations rate limit ke liye delay
             time.sleep(10)
 
-            # Salary string banayein
             salary_str = " ".join(data.get("salary_details", []))
-
-            # Meta fields nikaalein
             meta_desc = data.get("meta_description", "")
             meta_kw = data.get("meta_keywords", [])
             if isinstance(meta_kw, list):
