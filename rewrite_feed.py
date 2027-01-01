@@ -10,7 +10,7 @@ import openai
 import openroles
 import asyncio
 from mcp import ClientSession
-from mcp.client.streamable_http import streamablehttp_client
+from mcp.client.streamable_http import streamable_http_client
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 SEEN_FILE = os.path.join(BASE, "seen.json")
